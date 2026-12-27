@@ -8,233 +8,194 @@
 import SwiftUI
 import Combine
 
-struct Entry: Identifiable {
-    var id = UUID()
-    var title:String = ""
-    var value:String = ""
-    var image:String = ""
-    var placeHolder:String = ""
-    var isSecret: Bool = false
-}
-
 enum CreateServerFocus: Int, Hashable {
     case host = 0
     case port = 1
     case secret = 2
 }
 
-#if os(iOS) || os(tvOS)
 struct CreateServer: View {
-    var entries:[Entry] = [
-        Entry(title: "Host", image: "network", placeHolder: "Domain or IP"),
-        Entry(title: "Port", image: "bolt.horizontal.circle", placeHolder: "9090"),
-        Entry(title: "Secret", image: "lock.fill", placeHolder: "Optional", isSecret: true),
-    ]
     @Environment(\.presentationMode) var presentationMode: Binding<PresentationMode>
-    @EnvironmentObject var serverModel:ServerModel
-    @State var inputValue:[String] = ["", "9090", ""]
-    @State var https:Bool = false
-    #if os(tvOS)
-    @FocusState var focus: CreateServerFocus?
-    #endif
-    var body: some View {
-        NavigationView {
-            List {
-                ForEach(0..<entries.count, id: \.self) { idx in
-//                ForEach(entries) { (entry, idx) in
-                    HStack {
-                        Image(systemName: entries[idx].image)
-                        Text(entries[idx].title)
-                            .frame(width: 80)
-                            .multilineTextAlignment(.trailing)
-                        if entries[idx].isSecret {
-                            SecureField(entries[idx].placeHolder, text: $inputValue[idx])
-                                .multilineTextAlignment(.leading)
-                            #if os(iOS)
-                                .autocapitalization(.none)
-                            #endif
-                                .disableAutocorrection(true)
-                            #if os(tvOS)
-                                .focused($focus, equals: CreateServerFocus(rawValue: idx))
-                            #endif
-                        } else {
-                            TextField(entries[idx].placeHolder, text: $inputValue[idx])
-                                .multilineTextAlignment(.leading)
-                            #if os(iOS)
-                                .autocapitalization(.none)
-                            #endif
-                                .disableAutocorrection(true)
-                            #if os(tvOS)
-                                .focused($focus, equals: CreateServerFocus(rawValue: idx))
-                            #endif
-                        }
-                    }
-                    .padding()
-                }
-                HStack {
-                    Image(systemName: "lock")
-                        .foregroundColor(https ? Color.green : Color.gray)
-                    Text("https")
-                        .frame(width: 80)
-                        .multilineTextAlignment(.trailing)
-                    Toggle("", isOn: $https)
-                }.padding()
-            }
-            .navigationTitle("New Server")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            .navigationViewStyle(StackNavigationViewStyle())
-            .navigationBarItems(leading: Button(action: {
-                self.presentationMode.wrappedValue.dismiss()
-            }) {
-                Text("Cancel")
-            }, trailing: Button(action: {
-                print("save")
-                let secret:String? = inputValue[2].lengthOfBytes(using: .utf8) > 0 ? inputValue[2] : nil
-                let server = Server(id: UUID(), host: inputValue[0], port: inputValue[1], secret: secret, https: https)
-                serverModel.servers.append(server)
-                serverModel.connectServer(serverModel.servers.count-1)
-                serverModel.saveServers()
-                self.presentationMode.wrappedValue.dismiss()
-            }) {
-                Image(systemName: "square.and.arrow.down")
-            }.disabled(inputValue[0].lengthOfBytes(using: .utf8) == 0))
-            #endif
-        }
+    @EnvironmentObject var serverModel: ServerModel
+    @State private var host: String = ""
+    @State private var port: String = "9090"
+    @State private var secret: String = ""
+    @State private var https: Bool = false
+    @FocusState private var focusedField: CreateServerFocus?
+
+    private var canSave: Bool {
+        !host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !port.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
-}
-#else
-struct CreateServer: View {
-    var entries:[Entry] = [
-        Entry(title: "Host".localized, image: "network", placeHolder: "Domain or IP".localized),
-        Entry(title: "Port".localized, image: "bolt.horizontal.circle", placeHolder: "9090"),
-        Entry(title: "Secret".localized, image: "lock.fill", placeHolder: "Optional".localized, isSecret: true),
-    ]
-    @Environment(\.presentationMode) var presentationMode: Binding<PresentationMode>
-    @EnvironmentObject var serverModel:ServerModel
-    @State var inputValue:[String] = ["", "9090", ""]
-    @State var https:Bool = false
-    @FocusState var focusedField: CreateServerFocus?
-    
-    func saveServer() {
-        guard inputValue[0].lengthOfBytes(using: .utf8) > 0 else { return }
-        let secret:String? = inputValue[2].lengthOfBytes(using: .utf8) > 0 ? inputValue[2] : nil
-        let server = Server(id: UUID(), host: inputValue[0], port: inputValue[1], secret: secret, https: https)
+
+    private func saveServer() {
+        let trimmedHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedPort = port.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedSecret = secret.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedHost.isEmpty, !trimmedPort.isEmpty else { return }
+
+        let server = Server(
+            id: UUID(),
+            host: trimmedHost,
+            port: trimmedPort,
+            secret: trimmedSecret.isEmpty ? nil : trimmedSecret,
+            https: https
+        )
         serverModel.servers.append(server)
-        serverModel.connectServer(serverModel.servers.count-1)
+        let newIndex = serverModel.servers.count - 1
+        serverModel.connectServer(newIndex)
+        if serverModel.currentServer == nil {
+            serverModel.changeCurrentServer(newIndex)
+        }
         serverModel.saveServers()
-        self.presentationMode.wrappedValue.dismiss()
+        presentationMode.wrappedValue.dismiss()
     }
-    
+
     var body: some View {
-        VStack {
+        #if os(macOS)
+        VStack(spacing: 0) {
             HStack {
-                Button {
-                    self.presentationMode.wrappedValue.dismiss()
-                } label: {
-                    Image(systemName: "arrowshape.turn.up.backward")
+                Button("Cancel".localized) {
+                    presentationMode.wrappedValue.dismiss()
                 }
                 Spacer()
-                Text("Servers")
+                Text("New Server".localized)
                     .font(.headline)
                 Spacer()
-                Button {
+                Button("Save".localized) {
                     saveServer()
-                } label: {
-                    Image(systemName: "square.and.arrow.down")
                 }
-                .disabled(inputValue[0].lengthOfBytes(using: .utf8) == 0)
+                .disabled(!canSave)
+                .keyboardShortcut(.defaultAction)
             }
             .padding()
-            List {
-                ForEach(0..<entries.count, id: \.self) { idx in
-//                ForEach(entries) { (entry, idx) in
-                    HStack {
-                        Image(systemName: entries[idx].image)
-                        Text(entries[idx].title)
-                            .frame(width: 80)
-                            .multilineTextAlignment(.trailing)
-                        if entries[idx].isSecret {
-                            SecureField(entries[idx].placeHolder, text: $inputValue[idx])
-                                .multilineTextAlignment(.leading)
-                                .disableAutocorrection(true)
-                                .frame(width: 120)
-                                .focused($focusedField, equals: CreateServerFocus(rawValue: idx))
-                                .onSubmit {
-                                    saveServer()
-                                }
-                        } else {
-                            TextField(entries[idx].placeHolder, text: $inputValue[idx])
-                                .multilineTextAlignment(.leading)
-                                .disableAutocorrection(true)
-                                .frame(width: 120)
-                                .focused($focusedField, equals: CreateServerFocus(rawValue: idx))
-                                .onSubmit {
-                                    if idx < entries.count - 1 {
-                                        focusedField = CreateServerFocus(rawValue: idx + 1)
-                                    } else {
-                                        saveServer()
-                                    }
-                                }
-                        }
-                    }
-                    .padding()
-                }
-                HStack {
-                    Image(systemName: "lock")
-                        .foregroundColor(https ? Color.green : Color.gray)
-                    Text("https")
-                        .frame(width: 80)
-                        .multilineTextAlignment(.trailing)
-                    Toggle("", isOn: $https)
-                }.padding()
+
+            Divider()
+
+            Form {
+                TextField("Host".localized, text: $host, prompt: Text("Domain or IP".localized))
+                    .disableAutocorrection(true)
+                    .focused($focusedField, equals: .host)
+                    .onSubmit { focusedField = .port }
+
+                TextField("Port".localized, text: $port, prompt: Text("9090"))
+                    .disableAutocorrection(true)
+                    .focused($focusedField, equals: .port)
+                    .onSubmit { focusedField = .secret }
+
+                SecureField("Secret".localized, text: $secret, prompt: Text("Optional".localized))
+                    .disableAutocorrection(true)
+                    .focused($focusedField, equals: .secret)
+                    .onSubmit { saveServer() }
+
+                Toggle("HTTPS", isOn: $https)
             }
+            .padding(20)
         }
         .onAppear {
             focusedField = .host
         }
-        .background(TabKeyHandler(focusedField: $focusedField))
-    }
-}
-
-#if os(macOS)
-struct TabKeyHandler: NSViewRepresentable {
-    @FocusState.Binding var focusedField: CreateServerFocus?
-    
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        DispatchQueue.main.async {
-            if let window = view.window {
-                NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-                    if event.keyCode == 48 { // Tab key
-                        switch focusedField {
-                        case .host:
-                            focusedField = .port
-                        case .port:
-                            focusedField = .secret
-                        case .secret:
-                            focusedField = .host
-                        case .none:
-                            focusedField = .host
-                        }
-                        return nil // Consume the event
+        #else
+        NavigationView {
+            Form {
+                Section(header: Text("Connection".localized)) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "network")
+                            .foregroundColor(.accentColor)
+                            .frame(width: 22)
+                        Text("Host".localized)
+                            .frame(width: 64, alignment: .leading)
+                        TextField("Domain or IP".localized, text: $host)
+                            #if os(iOS)
+                            .keyboardType(.URL)
+                            .autocapitalization(.none)
+                            #endif
+                            .disableAutocorrection(true)
+                            .focused($focusedField, equals: .host)
+                            .submitLabel(.next)
+                            .onSubmit { focusedField = .port }
                     }
-                    return event
+
+                    HStack(spacing: 12) {
+                        Image(systemName: "bolt.horizontal.circle")
+                            .foregroundColor(.accentColor)
+                            .frame(width: 22)
+                        Text("Port".localized)
+                            .frame(width: 64, alignment: .leading)
+                        TextField("9090", text: $port)
+                            #if os(iOS)
+                            .keyboardType(.numberPad)
+                            #endif
+                            .disableAutocorrection(true)
+                            .focused($focusedField, equals: .port)
+                            .submitLabel(.next)
+                            .onSubmit { focusedField = .secret }
+                    }
+                }
+
+                Section(header: Text("Security".localized)) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "key.fill")
+                            .foregroundColor(.secondary)
+                            .frame(width: 22)
+                        Text("Secret".localized)
+                            .frame(width: 64, alignment: .leading)
+                        SecureField("Optional".localized, text: $secret)
+                            #if os(iOS)
+                            .autocapitalization(.none)
+                            #endif
+                            .disableAutocorrection(true)
+                            .focused($focusedField, equals: .secret)
+                            .submitLabel(.done)
+                            .onSubmit { saveServer() }
+                    }
+
+                    Toggle(isOn: $https) {
+                        HStack(spacing: 12) {
+                            Image(systemName: https ? "lock.fill" : "lock")
+                                .foregroundColor(https ? .green : .secondary)
+                                .frame(width: 22)
+                            Text("HTTPS")
+                        }
+                    }
                 }
             }
+            .navigationTitle("New Server".localized)
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button("Cancel".localized) {
+                        presentationMode.wrappedValue.dismiss()
+                    }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button("Save".localized) {
+                        saveServer()
+                    }
+                    .font(.system(size: 16, weight: .semibold))
+                    .disabled(!canSave)
+                }
+            }
+            #endif
         }
-        return view
+        #if os(iOS)
+        .navigationViewStyle(StackNavigationViewStyle())
+        #endif
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                focusedField = .host
+            }
+        }
+        #endif
     }
-    
-    func updateNSView(_ nsView: NSView, context: Context) {}
 }
-#endif
 
-#endif
-
+#if DEBUG
 struct CreateServer_Previews: PreviewProvider {
     static var previews: some View {
-        let serverModel = ServerModel()
-        return CreateServer().environmentObject(serverModel)
+        CreateServer()
+            .environmentObject(ServerModel())
     }
 }
+#endif

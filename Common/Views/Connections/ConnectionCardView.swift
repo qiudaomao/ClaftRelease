@@ -7,14 +7,32 @@
 
 import SwiftUI
 
-struct ConnectionCardView: View {
-    let callback: () -> Void
-    var connectionItem:ConnectionItem
-    
-    private func getRelativeCloseTime(_ closeTimeString: String) -> String {
+private enum ConnectionDateFormatterCache {
+    static let closeTimeFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        if let closeDate = formatter.date(from: closeTimeString) {
+        return formatter
+    }()
+}
+
+struct ConnectionCardView: View {
+    let callback: () -> Void
+    var connectionItem: ConnectionItem
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var cardSurface: Color {
+        #if os(iOS)
+        return Color(UIColor.secondarySystemGroupedBackground)
+        #elseif os(macOS)
+        return Color(NSColor.controlBackgroundColor)
+        #else
+        return Color("connectionCard")
+        #endif
+    }
+
+    private func getRelativeCloseTime(_ closeTimeString: String) -> String {
+        if let closeDate = ConnectionDateFormatterCache.closeTimeFormatter.date(from: closeTimeString) {
             let relativeTime = closeDate.updateStr
             if relativeTime.isEmpty {
                 return "\("closed".localized) \("just now".localized)"
@@ -24,193 +42,220 @@ struct ConnectionCardView: View {
         }
         return "\("closed".localized) \("recently".localized)"
     }
-    
+
+    private var primaryDestination: String {
+        if !connectionItem.metadata.host.isEmpty {
+            return connectionItem.metadata.host
+        }
+        if !connectionItem.metadata.destinationIP.isEmpty {
+            return connectionItem.metadata.destinationIP
+        }
+        return "-"
+    }
+
+    private var networkColor: Color {
+        let net = connectionItem.metadata.network.lowercased()
+        if net == "tcp" { return .blue }
+        if net == "udp" { return .teal }
+        return .secondary
+    }
+
+    private var ruleDisplayText: String {
+        if connectionItem.rulePayload.isEmpty {
+            return connectionItem.rule
+        }
+        return "\(connectionItem.rule) · \(connectionItem.rulePayload)"
+    }
+
     var body: some View {
         #if os(tvOS)
-        let scale = 2.0
+        let scale: CGFloat = 1.8
         #else
-        let scale = 1.0
+        let scale: CGFloat = 1.0
         #endif
-        let isClosedConnection = connectionItem.closed == true
-        HStack {
-            HStack {
-                VStack(alignment: .leading) {
-                    HStack {
-                        if isClosedConnection {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 12 * scale))
-                                .foregroundColor(.red)
-                        }
-                        Text("\(connectionItem.metadata.network)")
-                            .padding(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
-                            .frame(minWidth: 40)
-                            .font(.system(size: 10 * scale))
-                            .background(isClosedConnection ? Color.red.opacity(0.3) : Color("tagBackground"))
-                            .cornerRadius(8)
-                        Text("\(connectionItem.metadata.type)")
-                            .padding(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
-                            .frame(minWidth: 52)
-                            .font(.system(size: 10 * scale))
-                            .background(isClosedConnection ? Color.red.opacity(0.3) : Color("tagBackground"))
-                            .cornerRadius(8)
-                        if connectionItem.metadata.dnsMode.lengthOfBytes(using: .utf8) > 0 {
-                        Text("\(connectionItem.metadata.dnsMode)")
-                            .frame(minWidth: 36)
-                            .padding(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
-                            .font(.system(size: 10 * scale))
-                            .background(isClosedConnection ? Color.red.opacity(0.3) : Color("tagBackground"))
-                            .cornerRadius(8)
-                        }
-                        Spacer()
-                        Image(systemName: "arrowtriangle.up.fill")
-                            .font(.system(size: 10 * scale))
-                            .foregroundColor(isClosedConnection ? Color.red.opacity(0.6) : Color.green)
-                        Text("\(connectionItem.upload.humanReadableByteCount())")
-                            .lineLimit(1)
-                            .frame(minWidth: 46, alignment: .trailing)
-                            .multilineTextAlignment(.trailing)
-                            .font(.system(size: 10 * scale))
-                            .foregroundColor(isClosedConnection ? .red.opacity(0.8) : .gray)
-                        Image(systemName: "arrowtriangle.down.fill")
-                            .font(.system(size: 10 * scale))
-                            .foregroundColor(isClosedConnection ? Color.red.opacity(0.6) : Color.green)
-                        Text("\(connectionItem.download.humanReadableByteCount())")
-                            .lineLimit(1)
-                            .frame(minWidth: 46, alignment: .trailing)
-                            .multilineTextAlignment(.trailing)
-                            .font(.system(size: 10 * scale))
-                            .foregroundColor(isClosedConnection ? .red.opacity(0.8) : .gray)
-                    }
-                    .frame(height: 20 * scale)
-                    .padding(EdgeInsets(top: 4, leading: 8, bottom: 0, trailing: 8))
-                    HStack() {
-                        Image(systemName: "arrow.uturn.forward")
-                            .foregroundColor(.gray)
-                            .font(.system(size: 10 * scale))
-                        VStack(alignment: .leading) {
-                            HStack {
-                                if connectionItem.metadata.host.lengthOfBytes(using: .utf8) > 0 {
-                                    Text("\(connectionItem.metadata.host)")
-                                        .font(.system(size: 10 * scale))
-                                        .lineLimit(1)
-                                    Text("\(connectionItem.metadata.destinationIP)")
-                                        .font(.system(size: 10 * scale))
-                                        .lineLimit(1)
-                                } else {
-                                    Text("\(connectionItem.metadata.destinationIP)")
-                                        .font(.system(size: 10 * scale))
-                                        .lineLimit(1)
-                                }
-                                Spacer()
-                                Text("\(connectionItem.metadata.destinationPort)")
-                                    .font(.system(size: 10 * scale))
-                                    .frame(width: 40 * scale)
-                                    .background(Color("tagBackground"))
-                            }
-                            .frame(height: 10 * scale)
-                            HStack {
-                                Text("\(connectionItem.metadata.sourceIP)")
-                                    .font(.system(size: 10 * scale))
-                                Spacer()
-                                Text("\(connectionItem.metadata.sourcePort)")
-                                    .font(.system(size: 10 * scale))
-                                    .frame(width: 40 * scale)
-                                    .background(Color("tagBackground"))
-                            }
-                            .frame(height: 10 * scale)
-                        }
-                    }
-                    .frame(height: 20 * scale)
-                    .padding(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
-                    HStack() {
-                        Image(systemName: "arrow.right.circle.fill")
-                            .foregroundColor(.gray)
-                            .font(.system(size: 10 * scale))
-                        Text("\(connectionItem.rule)")
-                            .font(.system(size: 10 * scale))
-                            .foregroundColor(.gray)
-                            .cornerRadius(8)
-                        Text("\(connectionItem.rulePayload)")
-                            .font(.system(size: 10 * scale))
-                        Spacer()
-                        Image(systemName: "arrowtriangle.up")
-                            .font(.system(size: 10 * scale))
-                            .foregroundColor(isClosedConnection ? Color.red.opacity(0.6) : Color.green)
-                        Text(isClosedConnection ? "0 B/s" : "\((connectionItem.uploadSpeed ?? 0).humanReadableByteCount())/s")
-                            .lineLimit(1)
-                            .frame(minWidth: 46, alignment: .trailing)
-                            .multilineTextAlignment(.trailing)
-                            .font(.system(size: 10 * scale))
-                            .foregroundColor(isClosedConnection ? .red.opacity(0.8) : .gray)
-                        Image(systemName: "arrowtriangle.down")
-                            .font(.system(size: 10 * scale))
-                            .foregroundColor(isClosedConnection ? Color.red.opacity(0.6) : Color.green)
-                        Text(isClosedConnection ? "0 B/s" : "\((connectionItem.downloadSpeed ?? 0).humanReadableByteCount())/s")
-                            .lineLimit(1)
-                            .frame(minWidth: 46, alignment: .trailing)
-                            .multilineTextAlignment(.trailing)
-                            .font(.system(size: 10 * scale))
-                            .foregroundColor(isClosedConnection ? .red.opacity(0.8) : .gray)
-                    }
-                    .frame(height: 18 * scale)
-                    .padding(EdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 8))
-                    HStack() {
-                        Image(systemName: "arrow.triangle.branch")
-                            .foregroundColor(.gray)
-                            .font(.system(size: 10 * scale))
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            LazyHStack {
-                                ForEach(0..<connectionItem.chains.count, id: \.self) { i in
-                                    Text("\(connectionItem.chains[i])")
-                                        .font(.system(size: 10 * scale))
-                                    Image(systemName: "arrow.left.to.line.compact")
-                                        .font(.system(size: 10 * scale))
-                                        .foregroundColor(.gray)
-                                }
-                            }
-                            .padding(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-                            .contentShape(Rectangle())
-                        }
-                        .frame(height: 14 * scale)
-                        HStack {
-                            if isClosedConnection {
-                                // Show close time for closed connections
-                                if let closeTime = connectionItem.closeTime, !closeTime.isEmpty {
-                                    Text(getRelativeCloseTime(closeTime))
-                                        .font(.system(size: 10 * scale))
-                                        .foregroundColor(.red.opacity(0.8))
-                                }
-                            } else {
-                                // add a close image for active connections
-                                Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 10 * scale))
-                                    .foregroundColor(.gray)
-                                    .onTapGesture {
-                                        // self.showConnectionDetails = false
-                                        callback()
-                                    }
-                            }
-                        }
-                    }
-                    .padding(EdgeInsets(top: 0, leading: 8, bottom: 4, trailing: 8))
+
+        let isClosed = connectionItem.closed == true
+        let shape = RoundedRectangle(cornerRadius: 14 * scale, style: .continuous)
+        let upSpeed = isClosed ? 0 : max(0, connectionItem.uploadSpeed ?? 0)
+        let downSpeed = isClosed ? 0 : max(0, connectionItem.downloadSpeed ?? 0)
+        let orderedChains = Array(connectionItem.chains.reversed())
+
+        VStack(alignment: .leading, spacing: 8 * scale) {
+            // Row 1: Destination host:port + Status / Close action
+            HStack(alignment: .center, spacing: 6 * scale) {
+                Circle()
+                    .fill(isClosed ? Color.secondary.opacity(0.5) : Color.green)
+                    .frame(width: 7 * scale, height: 7 * scale)
+
+                Text(primaryDestination)
+                    .font(.system(size: 14 * scale, weight: .semibold))
+                    .foregroundColor(isClosed ? .secondary : .primary)
+                    .lineLimit(1)
+
+                if !connectionItem.metadata.destinationPort.isEmpty {
+                    Text(":\(connectionItem.metadata.destinationPort)")
+                        .font(.system(size: 12 * scale, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: true, vertical: true)
                 }
-                #if os(tvOS)
-                .frame(height: 200, alignment: .topLeading)
-                #else
-                .frame(height: 106, alignment: .topLeading)
-#endif
+
+                Spacer(minLength: 4)
+
+                if isClosed {
+                    if let closeTime = connectionItem.closeTime, !closeTime.isEmpty {
+                        Text(getRelativeCloseTime(closeTime))
+                            .font(.system(size: 10 * scale, weight: .medium))
+                            .foregroundColor(.secondary)
+                            .padding(.horizontal, 7 * scale)
+                            .padding(.vertical, 2.5 * scale)
+                            .background(Capsule().fill(Color.secondary.opacity(0.12)))
+                            .fixedSize(horizontal: true, vertical: true)
+                    }
+                } else {
+                    #if !os(tvOS)
+                    Button(action: callback) {
+                        ZStack {
+                            Circle()
+                                .fill(Color.red.opacity(0.1))
+                                .frame(width: 26 * scale, height: 26 * scale)
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10 * scale, weight: .bold))
+                                .foregroundColor(.red.opacity(0.85))
+                        }
+                        .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    #endif
+                }
+            }
+
+            // Row 2: Protocol / Network / Rule badges
+            HStack(spacing: 6 * scale) {
+                if !connectionItem.metadata.network.isEmpty {
+                    Text(connectionItem.metadata.network.uppercased())
+                        .font(.system(size: 10 * scale, weight: .semibold))
+                        .foregroundColor(isClosed ? .secondary : networkColor)
+                        .padding(.horizontal, 6 * scale)
+                        .padding(.vertical, 2 * scale)
+                        .background(Capsule().fill((isClosed ? Color.secondary : networkColor).opacity(0.12)))
+                        .fixedSize(horizontal: true, vertical: true)
+                }
+
+                if !connectionItem.metadata.type.isEmpty {
+                    Text(connectionItem.metadata.type)
+                        .font(.system(size: 10 * scale, weight: .medium))
+                        .foregroundColor(.secondary)
+                        .padding(.horizontal, 6 * scale)
+                        .padding(.vertical, 2 * scale)
+                        .background(Capsule().fill(Color.secondary.opacity(0.12)))
+                        .fixedSize(horizontal: true, vertical: true)
+                }
+
+                if !ruleDisplayText.isEmpty {
+                    Text(ruleDisplayText)
+                        .font(.system(size: 10 * scale, weight: .medium))
+                        .foregroundColor(isClosed ? .secondary : .purple)
+                        .lineLimit(1)
+                        .padding(.horizontal, 6 * scale)
+                        .padding(.vertical, 2 * scale)
+                        .background(Capsule().fill((isClosed ? Color.secondary : Color.purple).opacity(0.1)))
+                }
+
+                Spacer(minLength: 0)
+            }
+
+            // Row 3: Proxy Chain breadcrumb
+            if !orderedChains.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4 * scale) {
+                        Image(systemName: "arrow.triangle.branch")
+                            .font(.system(size: 10 * scale, weight: .semibold))
+                            .foregroundColor(.accentColor.opacity(isClosed ? 0.5 : 0.9))
+
+                        ForEach(Array(orderedChains.enumerated()), id: \.offset) { idx, chain in
+                            if idx > 0 {
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 8 * scale, weight: .semibold))
+                                    .foregroundColor(.secondary.opacity(0.6))
+                            }
+                            Text(chain)
+                                .font(.system(size: 11 * scale, weight: idx == orderedChains.count - 1 ? .semibold : .regular))
+                                .foregroundColor(idx == orderedChains.count - 1 && !isClosed ? .primary : .secondary)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+            }
+
+            Divider()
+                .opacity(0.5)
+
+            // Row 4: Source IP + Traffic totals & live speeds
+            HStack(alignment: .center, spacing: 8 * scale) {
+                if !connectionItem.metadata.sourceIP.isEmpty {
+                    Text("\(connectionItem.metadata.sourceIP):\(connectionItem.metadata.sourcePort)")
+                        .font(.system(size: 11 * scale))
+                        .monospacedDigit()
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 4)
+
+                HStack(spacing: 10 * scale) {
+                    HStack(spacing: 3 * scale) {
+                        Image(systemName: "arrow.up")
+                            .font(.system(size: 9 * scale, weight: .bold))
+                            .foregroundColor(upSpeed > 0 ? .blue : .secondary.opacity(0.7))
+                        Text(connectionItem.upload.humanReadableByteCount())
+                            .font(.system(size: 11 * scale, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundColor(.secondary)
+                        if upSpeed > 0 {
+                            Text("(\(upSpeed.humanReadableByteCount())/s)")
+                                .font(.system(size: 10 * scale, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundColor(.blue)
+                        }
+                    }
+
+                    HStack(spacing: 3 * scale) {
+                        Image(systemName: "arrow.down")
+                            .font(.system(size: 9 * scale, weight: .bold))
+                            .foregroundColor(downSpeed > 0 ? .green : .secondary.opacity(0.7))
+                        Text(connectionItem.download.humanReadableByteCount())
+                            .font(.system(size: 11 * scale, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundColor(.secondary)
+                        if downSpeed > 0 {
+                            Text("(\(downSpeed.humanReadableByteCount())/s)")
+                                .font(.system(size: 10 * scale, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundColor(.green)
+                        }
+                    }
+                }
+                .lineLimit(1)
             }
         }
-//        .background(Color("connectionCard"))
-//        .background(Material.thickMaterial)
-        .modifier(CardBackgroundModifier())
-        .opacity(isClosedConnection ? 0.7 : 1.0)
+        .padding(.horizontal, 13 * scale)
+        .padding(.vertical, 11 * scale)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(shape.fill(cardSurface))
         .overlay(
-            RoundedRectangle(cornerRadius: 8 * scale)
-                .stroke(isClosedConnection ? Color.red.opacity(0.5) : Color.clear, lineWidth: 1)
+            shape.stroke(
+                Color.primary.opacity(colorScheme == .dark ? 0.1 : 0.06),
+                lineWidth: 0.75
+            )
         )
-        .cornerRadius(8 * scale)
-        .padding(EdgeInsets(top: 0, leading: 2, bottom: 0, trailing: 0))
+        .opacity(isClosed ? 0.72 : 1.0)
+        .shadow(
+            color: colorScheme == .dark ? Color.clear : Color.black.opacity(0.03),
+            radius: 5,
+            x: 0,
+            y: 2
+        )
     }
 }
 
@@ -218,25 +263,13 @@ struct ConnectionCardView: View {
 struct ConnectionCardView_Previews: PreviewProvider {
     static var connectionData = previewConnectionData
     static var previews: some View {
-        #if os(tvOS)
-        Group {
-            ConnectionCardView(connectionItem: connectionData.connections[0])
-                .previewLayout(.fixed(width: 800, height: 200))
-            ConnectionCardView(connectionItem: connectionData.connections[1])
-                .preferredColorScheme(.dark)
-                .previewLayout(.fixed(width: 800, height: 200))
+        VStack(spacing: 12) {
+            if let first = connectionData.connections.first {
+                ConnectionCardView(callback: {}, connectionItem: first)
+            }
         }
-        #else
-        Group {
-            ConnectionCardView(callback: {
-            }, connectionItem: connectionData.connections[0])
-                .previewLayout(.fixed(width: 360, height: 100))
-            ConnectionCardView(callback: {
-            }, connectionItem: connectionData.connections[1])
-                .preferredColorScheme(.dark)
-                .previewLayout(.fixed(width: 360, height: 100))
-        }
-        #endif
+        .padding()
+        .previewLayout(.sizeThatFits)
     }
 }
 #endif

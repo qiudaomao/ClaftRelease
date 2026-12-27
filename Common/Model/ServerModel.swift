@@ -143,8 +143,14 @@ class ServerModel: ObservableObject {
     private var cancelables:Set<AnyCancellable> = Set<AnyCancellable>()
 
     public func connectServer(_ idx:Int) {
+        guard idx >= 0 && idx < servers.count else {
+            return
+        }
         if servers[idx].websockets == nil {
             servers[idx].websockets = WebSockets(servers[idx])
+        }
+        if idx == currentServerIndex {
+            currentServer = servers[idx]
         }
         servers[idx].websockets?.connect(.traffic)
 //        servers[idx].websockets?.connect(.ping)
@@ -152,10 +158,14 @@ class ServerModel: ObservableObject {
 
     func changeCurrentServer(_ idx:Int) {
         if idx >= 0 && idx < servers.count {
+            if servers[idx].websockets == nil {
+                servers[idx].websockets = WebSockets(servers[idx])
+            }
             self.currentServerIndex = idx
             self.currentServer = servers[self.currentServerIndex]
         }
         if idx < 0 {
+            self.currentServerIndex = -1
             self.currentServer = nil
         }
         //save here
@@ -191,25 +201,18 @@ class ServerModel: ObservableObject {
         ]
          */
         for i in 0..<self.servers.count {
-            self.servers[i].websockets = WebSockets(servers[i])
+            self.servers[i].websockets = WebSockets(self.servers[i])
             connectServer(i)
         }
-//        if servers.count > 1 {
-//            connectServer(0)
-//            connectServer(1)
-//            connectServer(2)
-//        }
-//        let userDefault = UserDefaults.standard
-        if let idx = userDefault.object(forKey: "currentServerIndex") as? Int {
-            if servers.count > idx {
-                self.currentServerIndex = idx
-                self.currentServer = servers[self.currentServerIndex]
-                return
-            }
+        if let idx = userDefault.object(forKey: "currentServerIndex") as? Int,
+           idx >= 0, idx < self.servers.count {
+            self.currentServerIndex = idx
+            self.currentServer = self.servers[self.currentServerIndex]
+            return
         }
-        if servers.count > 0 {
+        if let first = self.servers.first {
             self.currentServerIndex = 0
-            self.currentServer = servers.first
+            self.currentServer = first
         } else {
             self.currentServerIndex = 0
             self.currentServer = nil

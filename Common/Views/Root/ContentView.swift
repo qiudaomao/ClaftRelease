@@ -12,11 +12,33 @@ struct MenuItem: Identifiable {
     var id = UUID()
     var title: String = "NA"
     var image: String = ""
+    var color: Color = .accentColor
+}
+
+private struct MenuIconRow: View {
+    let item: MenuItem
+
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(item.color)
+                    .frame(width: 28, height: 28)
+                Image(systemName: item.image)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundColor(.white)
+            }
+            Text(item.title)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundColor(.primary)
+        }
+        .padding(.vertical, 4)
+    }
 }
 
 struct ContentView: View {
-//    @ObservedObject var serverModel:ServerModel = ServerModel()
     @State private var showSheet = false
+    @State private var showCreateServer = false
     #if os(iOS)
     @Environment(\.horizontalSizeClass) var horizontalSizeClass
     @State private var selection: Int? = -1
@@ -24,148 +46,181 @@ struct ContentView: View {
     @State private var selection: Int? = -1
     #else
     @State private var selection: Int? = 0
-    @State private var cancellables:Set<AnyCancellable> = Set<AnyCancellable>()
+    @State private var cancellables: Set<AnyCancellable> = Set<AnyCancellable>()
     @State var firstChange: Bool = true
     #endif
-    @EnvironmentObject var serverModel:ServerModel
+    @EnvironmentObject var serverModel: ServerModel
     @EnvironmentObject var connectionOrderModel: ConnectionOrderModel
-    var menus:[MenuItem] = [
+
+    var menus: [MenuItem] = [
         MenuItem(title: "OverView".localized,
-                 image: "tablecells.fill"),
+                 image: "chart.xyaxis.line",
+                 color: .blue),
         MenuItem(title: "Proxies".localized,
-                 image: "network"),
+                 image: "network",
+                 color: .orange),
         MenuItem(title: "Rules".localized,
-                 image: "list.bullet"),
+                 image: "list.bullet",
+                 color: .purple),
         MenuItem(title: "Connections".localized,
-                 image: "point.3.filled.connected.trianglepath.dotted"),
+                 image: "point.3.filled.connected.trianglepath.dotted",
+                 color: .green),
         MenuItem(title: "Config".localized,
-                 image: "gearshape"),
+                 image: "gearshape.fill",
+                 color: .indigo),
         MenuItem(title: "Logs".localized,
-                 image: "terminal"),
+                 image: "terminal.fill",
+                 color: .teal),
     ]
+
+    private var emptyServerView: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "server.rack")
+                .font(.system(size: 48))
+                .foregroundColor(.accentColor.opacity(0.85))
+            Text("No Servers".localized)
+                .font(.title3)
+                .foregroundColor(.primary)
+            Text("Add a Clash server to get started".localized)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+            Button {
+                showCreateServer = true
+            } label: {
+                Label("Add Server".localized, systemImage: "plus")
+                    .font(.system(size: 15, weight: .semibold))
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 11)
+                    .background(Capsule().fill(Color.accentColor))
+                    .foregroundColor(.white)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 4)
+        }
+        .padding(32)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
     var body: some View {
         NavigationView {
-            VStack {
-                #if os(iOS)
-                if horizontalSizeClass == .compact {
-                    ServerListView()
-                }
-                #endif
+            Group {
                 if serverModel.servers.count > 0 {
+                    #if os(iOS)
+                    if horizontalSizeClass == .compact {
+                        VStack(spacing: 0) {
+                            ServerListView()
+                                .padding(.top, 4)
+
+                            List {
+                                Section {
+                                    NavigationLink(destination: OverView(), tag: 0, selection: $selection) {
+                                        MenuIconRow(item: menus[0])
+                                    }
+                                    NavigationLink(destination: ProxiesView(), tag: 1, selection: $selection) {
+                                        MenuIconRow(item: menus[1])
+                                    }
+                                    NavigationLink(destination: RuleView(), tag: 2, selection: $selection) {
+                                        MenuIconRow(item: menus[2])
+                                    }
+                                    NavigationLink(destination: ConnectionsView(), tag: 3, selection: $selection) {
+                                        MenuIconRow(item: menus[3])
+                                    }
+                                    NavigationLink(destination: ConfigView(server: serverModel.currentServer), tag: 4, selection: $selection) {
+                                        MenuIconRow(item: menus[4])
+                                    }
+                                    NavigationLink(destination: LogView(), tag: 5, selection: $selection) {
+                                        MenuIconRow(item: menus[5])
+                                    }
+                                }
+                            }
+                            .listStyle(.insetGrouped)
+                        }
+                        .background(Color(UIColor.systemGroupedBackground).ignoresSafeArea())
+                    } else {
+                        List {
+                            NavigationLink(destination: OverView(), tag: 0, selection: $selection) {
+                                MenuIconRow(item: menus[0])
+                            }
+                            NavigationLink(destination: ProxiesView(), tag: 1, selection: $selection) {
+                                MenuIconRow(item: menus[1])
+                            }
+                            NavigationLink(destination: RuleView(), tag: 2, selection: $selection) {
+                                MenuIconRow(item: menus[2])
+                            }
+                            NavigationLink(destination: ConnectionsView(), tag: 3, selection: $selection) {
+                                MenuIconRow(item: menus[3])
+                            }
+                            NavigationLink(destination: ConfigView(server: serverModel.currentServer), tag: 4, selection: $selection) {
+                                MenuIconRow(item: menus[4])
+                            }
+                            NavigationLink(destination: LogView(), tag: 5, selection: $selection) {
+                                MenuIconRow(item: menus[5])
+                            }
+                        }
+                        .listStyle(SidebarListStyle())
+                    }
+                    #else
                     List {
                         NavigationLink(destination: OverView(), tag: 0, selection: $selection) {
-                            Label(menus[0].title, systemImage: menus[0].image)
-                                .padding()
+                            MenuIconRow(item: menus[0])
                         }
                         NavigationLink(destination: ProxiesView(), tag: 1, selection: $selection) {
-                            Label(menus[1].title, systemImage: menus[1].image)
-                                .padding()
+                            MenuIconRow(item: menus[1])
                         }
                         NavigationLink(destination: RuleView(), tag: 2, selection: $selection) {
-                            Label(menus[2].title, systemImage: menus[2].image)
-                                .padding()
+                            MenuIconRow(item: menus[2])
                         }
-                        #if os(macOS)
                         NavigationLink(destination: ConnectionsView(), tag: 3, selection: $selection) {
-                            Label(menus[3].title, systemImage: menus[3].image)
-                                .padding()
+                            MenuIconRow(item: menus[3])
                         }
-                        #else
-                        NavigationLink(destination: ConnectionsView(), tag: 3, selection: $selection) {
-                            Label(menus[3].title, systemImage: menus[3].image)
-                                .padding()
-                        }
-                        #endif
                         NavigationLink(destination: ConfigView(server: serverModel.currentServer), tag: 4, selection: $selection) {
-                            Label(menus[4].title, systemImage: menus[4].image)
-                                .padding()
+                            MenuIconRow(item: menus[4])
                         }
                         NavigationLink(destination: LogView(), tag: 5, selection: $selection) {
-                            Label(menus[5].title, systemImage: menus[5].image)
-                                .padding()
+                            MenuIconRow(item: menus[5])
                         }
                     }
+                    #if !os(tvOS)
+                    .listStyle(SidebarListStyle())
+                    #endif
+                    #endif
                 } else {
-                    Button {
-                        showSheet.toggle()
-                    } label: {
-                        Label("Server", systemImage: "plus.circle")
-                    }
-
+                    emptyServerView
                 }
             }
             .navigationTitle("Claft")
-            #if !os(tvOS)
-            .listStyle(SidebarListStyle())
-            #endif
             #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            .navigationViewStyle(StackNavigationViewStyle())
-            .navigationBarItems(trailing: Button(action: {
-                showSheet.toggle()
-            }) {
-                Image(systemName: "slider.horizontal.3")
-            }.sheet(isPresented: $showSheet) {
+            .navigationBarTitleDisplayMode(.large)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button {
+                        showSheet.toggle()
+                    } label: {
+                        Image(systemName: "slider.horizontal.3")
+                    }
+                }
+            }
+            .sheet(isPresented: $showSheet) {
                 ManageServerPanel()
-            })
+            }
+            .sheet(isPresented: $showCreateServer) {
+                CreateServer()
+            }
             #endif
         }
-#if os(macOS)
+        #if os(macOS)
+        .sheet(isPresented: $showCreateServer) {
+            CreateServer()
+                .frame(width: 420, height: 340)
+        }
         .toolbar {
             if self.selection == 2 || self.selection == 5 {
-                ZStack {
-                        TextField("Search".localized, text: $connectionOrderModel.searchKeyword)
-                            .textFieldStyle(PlainTextFieldStyle())
-                            .padding(7)
-                            .padding(.horizontal, 25)
-                            .background(Color("textFieldBackground"))
-                            .frame(width: 240, height: 28)
-                            .cornerRadius(8)
-                            .padding(.horizontal, 10)
-                            .overlay(
-                    HStack {
-                        Image(systemName: "magnifyingglass")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.leading, 16)
-                        Spacer()
-                    })
-                }
+                macSearchField(text: $connectionOrderModel.searchKeyword)
             } else if self.selection == 1 {
-                ZStack {
-                        TextField("Search".localized, text: $serverModel.searchKeyword)
-                            .textFieldStyle(PlainTextFieldStyle())
-                            .padding(7)
-                            .padding(.horizontal, 25)
-                            .background(Color("textFieldBackground"))
-                            .frame(width: 240, height: 28)
-                            .cornerRadius(8)
-                            .padding(.horizontal, 10)
-                            .overlay(
-                    HStack {
-                        Image(systemName: "magnifyingglass")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.leading, 16)
-                        Spacer()
-                    })
-                }
+                macSearchField(text: $serverModel.searchKeyword)
             } else if self.selection == 3 {
-                ZStack {
-                        TextField("Search".localized, text: $connectionOrderModel.searchKeyword)
-                            .textFieldStyle(PlainTextFieldStyle())
-                            .padding(7)
-                            .padding(.horizontal, 25)
-                            .background(Color("textFieldBackground"))
-                            .frame(width: 240, height: 28)
-                            .cornerRadius(8)
-                            .padding(.horizontal, 10)
-                            .overlay(
-                    HStack {
-                        Image(systemName: "magnifyingglass")
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.leading, 16)
-                        Spacer()
-                    })
-                }
+                macSearchField(text: $connectionOrderModel.searchKeyword)
                 Picker(selection: $connectionOrderModel.orderMode, label: Text("Sort By")) {
                     Text("Default").tag(ConnectionOrder.none)
                     Text("Time").tag(ConnectionOrder.time)
@@ -180,28 +235,23 @@ struct ContentView: View {
                     Image(systemName: connectionOrderModel.pause ? "play.fill" : "pause.fill")
                 }
                 Button(action: {
+                    guard let server = serverModel.currentServer else { return }
                     let currentServerIndex = serverModel.currentServerIndex
-                    let server = serverModel.servers[currentServerIndex]
+                    guard currentServerIndex >= 0, currentServerIndex < serverModel.servers.count else { return }
+                    let connections = serverModel.servers[currentServerIndex].websockets?.connectionWebSocket.connectionData.connections ?? []
                     if !connectionOrderModel.searchKeyword.isEmpty {
-                        // Only delete connections that match the search
-                        let keyword = connectionOrderModel.searchKeyword
-                        serverModel.servers[currentServerIndex].websockets?.connectionWebSocket.connectionData.connections.filter({ conn in
-                                if keyword.lengthOfBytes(using: .utf8) == 0 {
-                                    return true
-                                }
-                                let meta = conn.metadata
-                                for item in conn.chains {
-                                    if item.lowercased().contains(keyword) {
-                                        return true
-                                    }
-                                }
-                                return "\(meta.network) \(meta.type) \(meta.sourceIP) \(meta.destinationIP) \(meta.sourcePort) \(meta.destinationPort) \(meta.host) \(meta.dnsMode)".lowercased().contains(keyword)
-                            }).forEach { connection in
+                        let keyword = connectionOrderModel.searchKeyword.lowercased()
+                        connections.filter { conn in
+                            let meta = conn.metadata
+                            if conn.chains.contains(where: { $0.lowercased().contains(keyword) }) {
+                                return true
+                            }
+                            return "\(meta.network) \(meta.type) \(meta.sourceIP) \(meta.destinationIP) \(meta.sourcePort) \(meta.destinationPort) \(meta.host) \(meta.dnsMode)".lowercased().contains(keyword)
+                        }.forEach { connection in
                             serverModel.deleteConnection(server, connection.id)
                         }
                     } else {
-                        // Delete all connections if no search
-                        serverModel.servers[currentServerIndex].websockets?.connectionWebSocket.connectionData.connections.forEach { connection in
+                        connections.forEach { connection in
                             serverModel.deleteConnection(server, connection.id)
                         }
                     }
@@ -212,15 +262,14 @@ struct ContentView: View {
             Button(action: {
                 showSheet.toggle()
             }) {
-                Label("ManageServers", systemImage: "slider.horizontal.3")
+                Label("Servers".localized, systemImage: "slider.horizontal.3")
             }.sheet(isPresented: $showSheet) {
                 ManageServerPanel()
                     .frame(width: 480, height: 360)
             }
         }
-#endif
+        #endif
         .onAppear {
-            print("onAppear")
             #if os(iOS)
             if horizontalSizeClass != .compact {
                 selection = 0
@@ -228,28 +277,45 @@ struct ContentView: View {
             #endif
         }
     }
+
+    #if os(macOS)
+    private func macSearchField(text: Binding<String>) -> some View {
+        ZStack {
+            TextField("Search".localized, text: text)
+                .textFieldStyle(PlainTextFieldStyle())
+                .padding(7)
+                .padding(.horizontal, 25)
+                .background(Color("textFieldBackground"))
+                .frame(width: 240, height: 28)
+                .cornerRadius(8)
+                .padding(.horizontal, 10)
+                .overlay(
+                    HStack {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundColor(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.leading, 16)
+                        Spacer()
+                    }
+                )
+        }
+    }
+    #endif
 }
 
+#if DEBUG
 struct ContentView_Previews: PreviewProvider {
     static var previews: some View {
         let serverModel = ServerModel()
         serverModel.servers = [
             Server(id: UUID(), host: "192.168.23.1", port: "9191", secret: "061x09bg33"),
             Server(id: UUID(), host: "127.0.0.1", port: "9090", https: true),
-            Server(id: UUID(), host: "serverC", port: "9091", secret: "abc"),
-            Server(id: UUID(), host: "serverD", port: "9092", secret: "def", https: true)
+            Server(id: UUID(), host: "serverC", port: "9091", secret: "abc")
         ]
-        return Group {
-            ContentView().environmentObject(serverModel)
-//                .previewInterfaceOrientation(.portrait)
-                .previewDevice(PreviewDevice(rawValue: "iPhone 13 Pro"))
-            ContentView().environmentObject(serverModel)
-                .preferredColorScheme(.dark)
-//                .previewInterfaceOrientation(.portrait)
-                .previewDevice(PreviewDevice(rawValue: "iPhone 13 Pro"))
-            ContentView().environmentObject(serverModel)
-//                .previewInterfaceOrientation(.landscapeLeft)
-                .previewDevice(PreviewDevice(rawValue: "iPad mini (6th generation)"))
-        }
+        serverModel.currentServer = serverModel.servers.first
+        return ContentView()
+            .environmentObject(serverModel)
+            .environmentObject(ConnectionOrderModel())
     }
 }
+#endif
